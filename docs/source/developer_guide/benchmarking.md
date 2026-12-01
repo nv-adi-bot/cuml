@@ -216,6 +216,25 @@ Each provider saves its results file after every case, including failures.
 The results JSON Schema is packaged at
 `cuml/benchmark/schemas/benchmark-result.schema.json`.
 
+## Optional quality scoring
+
+Add a registered scorer to a case; omit `scoring` to collect timings only:
+
+```yaml
+scoring:
+  name: r2
+  evaluation_rows: 1024
+  parameters: {force_finite: false}  # Optional scorer arguments.
+```
+
+`predict` workloads score held-out predictions directly, whereas `fit` workloads
+require `evaluation_rows`, scaled with the profile to a minimum of 32 rows.
+Setting `evaluation_rows` can change the training input and therefore the
+workload ID.
+
+Scoring runs outside timing and records quality metrics alongside each
+measurement. Failing to obtain a requested score fails the case.
+
 ## Resume a run
 
 ```bash
