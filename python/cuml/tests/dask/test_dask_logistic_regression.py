@@ -12,6 +12,8 @@ import dask_cudf
 import numpy as np
 import pandas as pd
 import pytest
+import sklearn
+from packaging.version import Version
 from scipy.sparse import csr_matrix
 from sklearn.datasets import make_classification
 from sklearn.linear_model import LogisticRegression as skLR
@@ -19,6 +21,22 @@ from sklearn.metrics import accuracy_score
 
 from cuml.dask.common import utils as dask_utils
 from cuml.testing.utils import array_equal
+
+SKLEARN_110 = Version(sklearn.__version__) >= Version("1.10.0.dev0")
+
+
+def sklearn_regularization_kwargs(penalty, l1_ratio, C):
+    """Regularization arguments for sklearn's `LogisticRegression`."""
+    # TODO: Once sklearn <1.10 is no longer supported, remove the legacy
+    # `penalty` and `C` branch.
+    if not SKLEARN_110:
+        return {"penalty": penalty, "l1_ratio": l1_ratio, "C": C}
+    # `penalty` was removed in sklearn 1.10, and `C` was deprecated in favor
+    # of `alpha = 1 / C`. No regularization is `alpha=0`.
+    return {
+        "alpha": 0.0 if penalty is None else 1.0 / C,
+        "l1_ratio": {"l1": 1.0, "l2": 0.0, None: 0.0}.get(penalty, l1_ratio),
+    }
 
 
 @contextmanager
@@ -230,9 +248,7 @@ def _test_lbfgs(
     sk_model = skLR(
         solver=sk_solver,
         fit_intercept=fit_intercept,
-        penalty=penalty,
-        l1_ratio=l1_ratio,
-        C=C,
+        **sklearn_regularization_kwargs(penalty, l1_ratio, C),
     )
     with ignore_deprecated_lbfgs_params_warning():
         sk_model.fit(X, y)
@@ -700,9 +716,7 @@ def test_standardization_on_scaled_dataset(
     cpu = CPULR(
         solver=sk_solver,
         fit_intercept=fit_intercept,
-        penalty=penalty,
-        l1_ratio=l1_ratio,
-        C=C,
+        **sklearn_regularization_kwargs(penalty, l1_ratio, C),
     )
     with ignore_deprecated_lbfgs_params_warning():
         cpu.fit(X_train_scaled, y_train)
