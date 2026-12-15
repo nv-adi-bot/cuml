@@ -786,23 +786,23 @@ class BaseRandomForestModel(InteropMixin, Base):
         # regression and classification, but not for scalar regression.
         per_tree_preds = nvforest_model.predict_per_tree(X)
 
-        n_samples = X.shape[0]
-
-        # Determine output shape based on prediction dimensionality
-        # Preserve any target/class dimension after the tree dimension.
-        output_shape = (n_samples,) + per_tree_preds.shape[2:]
-        oob_predictions = cp.zeros(output_shape, dtype=cp.float64, order="C")
-        oob_counts = cp.zeros(n_samples, dtype=cp.int32, order="C")
-
-        # For each tree, accumulate predictions for OOB samples
-        for tree_idx in range(self.n_estimators):
-            # Get OOB mask for this tree (samples NOT in bootstrap)
-            in_bag_mask = bootstrap_masks_cp[tree_idx]
-            oob_mask = ~in_bag_mask
-
-            # Accumulate predictions for OOB samples
-            oob_predictions[oob_mask] += per_tree_preds[oob_mask, tree_idx]
-            oob_counts[oob_mask] += 1
+        # Sum each sample's predictions over the trees it is out-of-bag for.
+        # A single weighted reduction over the tree axis, instead of a Python
+        # loop over trees that launches several kernels per tree.
+        oob_mask = ~bootstrap_masks_cp  # (n_trees, n_samples)
+        oob_counts = oob_mask.sum(axis=0, dtype=cp.int32)
+        oob_weights = oob_mask.T.astype(cp.float64)  # (n_samples, n_trees)
+        if per_tree_preds.ndim == 3:
+            # (n_samples, n_trees, n_outputs) -> (n_samples, n_outputs)
+            oob_predictions = cp.einsum(
+                "st,sto->so",
+                oob_weights,
+                per_tree_preds.astype(cp.float64, copy=False),
+            )
+        else:
+            # (n_samples, n_trees) -> (n_samples,)
+            oob_predictions = (oob_weights * per_tree_preds).sum(axis=1)
+        oob_predictions = cp.ascontiguousarray(oob_predictions)
 
         # Average OOB predictions (broadcasting handles both 1D and 2D cases)
         valid_oob = oob_counts > 0
