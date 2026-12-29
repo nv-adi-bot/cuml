@@ -50,6 +50,9 @@ filterwarnings = [
   "ignore:^The 'generic' unit for NumPy timedelta is deprecated,:DeprecationWarning:^numba\\.cuda\\.np\\.npdatetime_helpers$",
   # numba-cuda makes use of deprecated cuda.core.experimental apis
   "ignore:The cuda.core.experimental namespace is deprecated:DeprecationWarning",
+  # NumPy 2.6 warns when numpy.typing.NBitBase is accessed, and CuPy 14.3.0
+  # accesses it on import: https://github.com/cupy/cupy/issues/10641
+  "ignore:^`NBitBase` is deprecated:DeprecationWarning:^cupy\\.",
   # Allow informational benchmark warnings (pytest-benchmark plugin)
   "default::pytest_benchmark.logger.PytestBenchmarkWarning",
   # sklearn's parametrize_with_checks passes a generator to parametrize
